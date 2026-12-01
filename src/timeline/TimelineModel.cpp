@@ -1656,6 +1656,52 @@ TimelineModel::indexToId(int index) const
     return id ? QString::fromStdString(*id) : QLatin1String("");
 }
 
+QString
+TimelineModel::adjacentImageEventId(const QString &eventId, int direction) const
+{
+    if (eventId.isEmpty() || direction == 0)
+        return {};
+
+    const int current = idToIndex(eventId);
+    if (current < 0)
+        return {};
+
+    const int count = rowCount();
+    for (int row = current + direction; row >= 0 && row < count; row += direction) {
+        // TimelineModel rows count from the newest event, EventStore from the oldest.
+        auto event = events.get(count - row - 1);
+        if (!event)
+            continue;
+
+        if (toRoomEventType(*event) != qml_mtx_events::EventType::ImageMessage)
+            continue;
+
+        // Messages linking to external files are not part of the image gallery.
+        if (!QString::fromStdString(mtx::accessors::url(*event))
+               .startsWith(QLatin1String("mxc://")))
+            continue;
+
+        // Resolve edits to the original event id, like the EventId role does.
+        return QString::fromStdString(
+          mtx::accessors::relations(*event).replaces().value_or(mtx::accessors::event_id(*event)));
+    }
+
+    return {};
+}
+
+QString
+TimelineModel::previousImageEventId(const QString &eventId) const
+{
+    // Row 0 is the newest event, so older events have a higher index.
+    return adjacentImageEventId(eventId, 1);
+}
+
+QString
+TimelineModel::nextImageEventId(const QString &eventId) const
+{
+    return adjacentImageEventId(eventId, -1);
+}
+
 // Note: this will only be called for our messages
 void
 TimelineModel::markEventsAsRead(const std::vector<QString> &event_ids)

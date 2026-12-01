@@ -340,6 +340,10 @@ public:
     reportEvent(const QString &eventId, const QString &reason = {}, const int score = -50);
     Q_INVOKABLE int idToIndex(const QString &id) const;
     Q_INVOKABLE QString indexToId(int index) const;
+    // Event id of the closest image before (older) or after (newer) the given one.
+    // Returns an empty string if there is none in the currently loaded timeline.
+    Q_INVOKABLE QString previousImageEventId(const QString &eventId) const;
+    Q_INVOKABLE QString nextImageEventId(const QString &eventId) const;
     Q_INVOKABLE void openMedia(const QString &eventId);
     Q_INVOKABLE void cacheMedia(const QString &eventId);
     Q_INVOKABLE bool saveMedia(const QString &eventId) const;
@@ -522,6 +526,9 @@ private:
     void
     sendEncryptedMessage(const mtx::events::RoomEvent<T> &msg, mtx::events::EventType eventType);
     void readEvent(const std::string &id);
+
+    // direction is +1 to look for older images and -1 for newer ones.
+    QString adjacentImageEventId(const QString &eventId, int direction) const;
 
     void setPaginationInProgress(const bool paginationInProgress);
 

@@ -19,6 +19,17 @@
 void
 MxcAnimatedImage::startDownload()
 {
+    // Forget the previous image, otherwise switching from an animation to a
+    // static image leaves the last animation frame visible.
+    const bool wasLoaded = loaded();
+    movie.stop();
+    movie.setDevice(nullptr);
+    if (buffer.isOpen())
+        buffer.close();
+    buffer.setData(QByteArray());
+    if (wasLoaded)
+        emit loadedChanged();
+
     if (!room_)
         return;
     if (eventId_.isEmpty())
@@ -66,9 +77,11 @@ MxcAnimatedImage::startDownload()
     QDir().mkpath(filename.path());
 
     QPointer<MxcAnimatedImage> self = this;
+    const QString requestedId       = eventId_;
 
-    auto processBuffer = [this, mimeType, encryptionInfo, self](QIODevice &device) {
-        if (!self)
+    auto processBuffer = [this, mimeType, encryptionInfo, self, requestedId](QIODevice &device) {
+        // Ignore results for an image the user already navigated away from.
+        if (!self || eventId_ != requestedId)
             return;
 
         try {
