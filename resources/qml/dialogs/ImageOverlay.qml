@@ -101,11 +101,6 @@ Window {
         }
     }
 
-    TapHandler {
-        onSingleTapped: imageOverlay.close();
-    }
-
-
     Item {
         id: imgContainer
 
@@ -177,7 +172,12 @@ Window {
         }
     }
 
-
+    // Close on a click anywhere except the buttons. It sits above the gesture
+    // layer so that a drag can still take over, but below the buttons.
+    MouseArea {
+        anchors.fill: parent
+        onClicked: imageOverlay.close()
+    }
 
     Row {
         anchors.top: parent.top
@@ -238,6 +238,33 @@ Window {
             
             onClicked: imageOverlay.close()
         }
+    }
+
+    ImageButton {
+        anchors.left: parent.left
+        anchors.margins: Nheko.paddingLarge
+        anchors.verticalCenter: parent.verticalCenter
+        height: 64
+        width: 64
+        hoverEnabled: true
+        visible: imageOverlay.previousEventId !== ""
+        image: ":/icons/icons/ui/angle-arrow-left.svg"
+
+        onClicked: imageOverlay.showPreviousImage()
+    }
+
+    ImageButton {
+        anchors.right: parent.right
+        anchors.margins: Nheko.paddingLarge
+        anchors.verticalCenter: parent.verticalCenter
+        height: 64
+        width: 64
+        hoverEnabled: true
+        visible: imageOverlay.nextEventId !== ""
+        image: ":/icons/icons/ui/angle-arrow-left.svg"
+        rotation: 180
+
+        onClicked: imageOverlay.showNextImage()
     }
 
 }
