@@ -18,11 +18,51 @@ Window {
     required property int originalWidth
     required property double proportionalHeight
 
+    // Ids of the older and newer images in the timeline (row 0 is the newest).
+    readonly property string previousEventId: (room && eventId) ? room.previousImageEventId(eventId) : ""
+    readonly property string nextEventId: (room && eventId) ? room.nextImageEventId(eventId) : ""
+
     flags: Qt.FramelessWindowHint
 
     //visibility: Window.FullScreen
     color: Qt.rgba(0.2,0.2,0.2,0.66)
     Component.onCompleted: Nheko.setWindowRole(imageOverlay, "imageoverlay")
+
+    // Undo the zoom/drag that broke the declarative placement of imgContainer.
+    function resetView() {
+        imgContainer.scale = 1.0;
+        imgContainer.x = Qt.binding(function () {
+            return (imgContainer.parent.width - imgContainer.width) / 2;
+        });
+        imgContainer.y = Qt.binding(function () {
+            return (imgContainer.parent.height - imgContainer.height) / 2;
+        });
+    }
+
+    function loadImageEvent(targetEventId) {
+        if (!room || !targetEventId || targetEventId === eventId)
+            return;
+
+        var targetUrl = room.dataById(targetEventId, Room.Url, "");
+        if (!targetUrl)
+            return;
+
+        // Keep the image and its layout in sync.
+        imageOverlay.url = targetUrl;
+        imageOverlay.originalWidth = room.dataById(targetEventId, Room.OriginalWidth, "") || 0;
+        imageOverlay.proportionalHeight = room.dataById(targetEventId, Room.ProportionalHeight, "") || 0;
+        imageOverlay.eventId = targetEventId;
+
+        resetView();
+    }
+
+    function showPreviousImage() {
+        loadImageEvent(previousEventId);
+    }
+
+    function showNextImage() {
+        loadImageEvent(nextEventId);
+    }
 
     Shortcut {
         sequences: [StandardKey.Cancel]
@@ -31,6 +71,23 @@ Window {
         id: s
         enabled: Nheko.focusWindow == Nheko.findWindow(s)
         onActivated: imageOverlay.close()
+    }
+
+    Shortcut {
+        id: previousImageShortcut
+
+        sequence: "Left"
+        // Same focus workaround as the close shortcut above.
+        enabled: imageOverlay.previousEventId !== "" && Nheko.focusWindow == Nheko.findWindow(previousImageShortcut)
+        onActivated: imageOverlay.showPreviousImage()
+    }
+
+    Shortcut {
+        id: nextImageShortcut
+
+        sequence: "Right"
+        enabled: imageOverlay.nextEventId !== "" && Nheko.focusWindow == Nheko.findWindow(nextImageShortcut)
+        onActivated: imageOverlay.showNextImage()
     }
 
     Shortcut {
