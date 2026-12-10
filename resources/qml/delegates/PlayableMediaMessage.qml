@@ -19,13 +19,20 @@ Item {
     required property string eventId
     required property string url
     required property string body
+    required property string formattedBody
+    required property bool hasCaption
+    required property string filename
     required property string filesize
     property double divisor: EventDelegateChooser.isReply ? 10 : 4
     property int tempWidth: originalWidth < 1? 400: originalWidth
-    implicitWidth: type == MtxEvent.VideoMessage ? Math.round(tempWidth*Math.min((timelineView.height/divisor)/(tempWidth*proportionalHeight), 1)) : 500
+    readonly property int mediaWidth: type == MtxEvent.VideoMessage ? Math.round(tempWidth*Math.min((timelineView.height/divisor)/(tempWidth*proportionalHeight), 1)) : 500
+    implicitWidth: hasCaption ? Math.max(mediaWidth, caption.minimumWidth) : mediaWidth
     width: Math.min(parent?.width ?? implicitWidth, implicitWidth)
-    height: (type == MtxEvent.VideoMessage ? width*proportionalHeight : mediaControls.height) + fileInfoLabel.height
+    height: videoContainer.height + fileInfoLabel.height + (hasCaption ? Nheko.paddingSmall + caption.height : 0)
     //implicitHeight: height
+
+    property string copyText: hasCaption ? caption.copyText : ""
+    property string hoveredLink: hasCaption ? caption.hoveredLink : ""
 
     property int metadataWidth
     property bool fitsMetadata: parent != null ? ((parent.width - fileInfoLabel.width) > metadataWidth+4) : false
@@ -48,8 +55,8 @@ Item {
         id: videoContainer
 
         color: content.type == MtxEvent.VideoMessage ? palette.window : "transparent"
-        width: parent.width
-        height: parent.height - fileInfoLabel.height
+        width: Math.min(parent.width, content.mediaWidth)
+        height: content.type == MtxEvent.VideoMessage ? width * content.proportionalHeight : mediaControls.height
 
         TapHandler {
             onTapped: Settings.openVideoExternal ? room.openMedia(eventId) : mediaControls.showControls()
@@ -96,8 +103,8 @@ Item {
         id: fileInfoLabel
 
         anchors.top: videoContainer.bottom
-        text: content.body + " [" + filesize + "]"
-        textFormat: Text.RichText
+        text: content.filename + " [" + filesize + "]"
+        textFormat: Text.PlainText
         elide: Text.ElideRight
         color: palette.text
 
@@ -105,6 +112,19 @@ Item {
             color: palette.base
         }
 
+    }
+
+    MediaCaption {
+        id: caption
+
+        anchors.top: fileInfoLabel.bottom
+        anchors.topMargin: Nheko.paddingSmall
+        width: parent.width
+        visible: content.hasCaption
+
+        body: content.hasCaption ? content.body : ""
+        formatted: content.hasCaption ? content.formattedBody : ""
+        isReply: content.EventDelegateChooser.isReply
     }
 
 }

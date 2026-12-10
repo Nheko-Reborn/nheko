@@ -548,6 +548,7 @@ TimelineModel::roleNames() const
       {Duration, "duration"},
       {Blurhash, "blurhash"},
       {Filename, "filename"},
+      {HasCaption, "hasCaption"},
       {Filesize, "filesize"},
       {MimeType, "mimetype"},
       {OriginalHeight, "originalHeight"},
@@ -798,6 +799,11 @@ TimelineModel::data(const mtx::events::collections::TimelineEvents &event, int r
         return QVariant(QString::fromStdString(blurhash(event)));
     case Filename:
         return QVariant(QString::fromStdString(filename(event)));
+    case HasCaption: {
+        // See MSC2530: body is a caption, if it differs from the filename
+        auto filename_ = filename(event);
+        return QVariant(!filename_.empty() && filename_ != body(event));
+    }
     case Filesize:
         return QVariant(utils::humanReadableFileSize(filesize(event)));
     case MimeType:
@@ -954,6 +960,7 @@ TimelineModel::data(const mtx::events::collections::TimelineEvents &event, int r
         m.insert(names[Duration], data(event, static_cast<int>(Duration)));
         m.insert(names[Blurhash], data(event, static_cast<int>(Blurhash)));
         m.insert(names[Filename], data(event, static_cast<int>(Filename)));
+        m.insert(names[HasCaption], data(event, static_cast<int>(HasCaption)));
         m.insert(names[Filesize], data(event, static_cast<int>(Filesize)));
         m.insert(names[MimeType], data(event, static_cast<int>(MimeType)));
         m.insert(names[OriginalHeight], data(event, static_cast<int>(OriginalHeight)));

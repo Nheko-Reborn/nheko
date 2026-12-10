@@ -249,6 +249,7 @@ public:
         Duration,
         Blurhash,
         Filename,
+        HasCaption,
         Filesize,
         MimeType,
         OriginalHeight,

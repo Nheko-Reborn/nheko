@@ -8,6 +8,8 @@ import QtQuick.Controls
 import im.nheko
 
 AbstractButton {
+    id: imageMessage
+
     required property int type
     required property int originalWidth
     required property int originalHeight
@@ -15,6 +17,8 @@ AbstractButton {
     required property string url
     required property string blurhash
     required property string body
+    required property string formattedBody
+    required property bool hasCaption
     required property string filename
     required property string eventId
     required property int containerHeight
@@ -22,10 +26,20 @@ AbstractButton {
 
     property bool showImage: room.showImage()
 
-    EventDelegateChooser.keepAspectRatio: true
-    EventDelegateChooser.maxWidth: originalWidth
+    // the same limits the EventDelegateChooser applies to images without a caption
+    readonly property real naturalWidth: Math.min(originalWidth > 0 ? originalWidth : Number.MAX_VALUE, (containerHeight / divisor) / proportionalHeight)
+
+    property string copyText: hasCaption ? caption.copyText : ""
+    property string hoveredLink: hasCaption ? caption.hoveredLink : ""
+
+    // with a caption, the image and caption get laid out here instead
+    EventDelegateChooser.keepAspectRatio: !hasCaption
+    EventDelegateChooser.maxWidth: hasCaption ? -1 : originalWidth
     EventDelegateChooser.maxHeight: containerHeight / divisor
     EventDelegateChooser.aspectRatio: proportionalHeight
+
+    implicitWidth: hasCaption ? Math.max(naturalWidth, caption.minimumWidth) : 0
+    implicitHeight: hasCaption ? imageArea.height + Nheko.paddingSmall + caption.height : 0
 
     hoverEnabled: true
     enabled: !EventDelegateChooser.isReply
@@ -110,11 +124,18 @@ AbstractButton {
     property int metadataWidth
     property bool fitsMetadata: parent != null ? (parent.width - width) > metadataWidth+4 : false
 
+    Item {
+        id: imageArea
+
+        width: hasCaption ? Math.min(parent.width, naturalWidth) : parent.width
+        height: hasCaption ? width * proportionalHeight : parent.height
+    }
+
     Image {
         id: img
 
         visible: !mxcimage.loaded
-        anchors.fill: parent
+        anchors.fill: imageArea
         source: (url != "" && showImage) ? (url.replace("mxc://", "image://MxcImage/") + "?scale") : ""
         asynchronous: true
         fillMode: Image.PreserveAspectFit
@@ -134,7 +155,7 @@ AbstractButton {
         play: !Settings.animateImagesOnHover || parent.hovered
         eventId: showImage ? parent.eventId : ""
 
-        anchors.fill: parent
+        anchors.fill: imageArea
     }
 
     Image {
@@ -143,10 +164,10 @@ AbstractButton {
         source: blurhash ? ("image://blurhash/" + blurhash) : ("image://colorimage/:/icons/icons/ui/image-failed.svg?" + palette.buttonText)
         asynchronous: true
         fillMode: Image.PreserveAspectFit
-        sourceSize.width: blurhash ? parent.width * Screen.devicePixelRatio : Math.min(parent.width, parent.height)
-        sourceSize.height: blurhash ? parent.height * Screen.devicePixelRatio : Math.min(parent.width, parent.height)
+        sourceSize.width: blurhash ? imageArea.width * Screen.devicePixelRatio : Math.min(imageArea.width, imageArea.height)
+        sourceSize.height: blurhash ? imageArea.height * Screen.devicePixelRatio : Math.min(imageArea.width, imageArea.height)
 
-        anchors.fill: parent
+        anchors.fill: imageArea
     }
 
     onClicked: {
@@ -156,7 +177,7 @@ AbstractButton {
     Item {
         id: overlay
 
-        anchors.fill: parent
+        anchors.fill: imageArea
 
         visible: parent.hovered
 
@@ -185,12 +206,25 @@ AbstractButton {
     }
 
     Button {
-        anchors.centerIn: parent
+        anchors.centerIn: imageArea
         visible: !showImage && !parent.EventDelegateChooser.isReply
         enabled: visible
         text: qsTr("Show")
         onClicked: {
             showImage = true;
         }
+    }
+
+    MediaCaption {
+        id: caption
+
+        anchors.top: imageArea.bottom
+        anchors.topMargin: Nheko.paddingSmall
+        width: parent.width
+        visible: hasCaption
+
+        body: hasCaption ? imageMessage.body : ""
+        formatted: hasCaption ? imageMessage.formattedBody : ""
+        isReply: imageMessage.EventDelegateChooser.isReply
     }
 }
