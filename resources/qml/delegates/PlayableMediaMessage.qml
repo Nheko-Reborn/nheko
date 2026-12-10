@@ -18,7 +18,7 @@ Item {
     required property string thumbnailUrl
     required property string eventId
     required property string url
-    required property string body
+    required property string filename
     required property string filesize
     property double divisor: EventDelegateChooser.isReply ? 10 : 4
     property int tempWidth: originalWidth < 1? 400: originalWidth
@@ -96,8 +96,8 @@ Item {
         id: fileInfoLabel
 
         anchors.top: videoContainer.bottom
-        text: content.body + " [" + filesize + "]"
-        textFormat: Text.RichText
+        text: content.filename + " [" + filesize + "]"
+        textFormat: Text.PlainText
         elide: Text.ElideRight
         color: palette.text
 
