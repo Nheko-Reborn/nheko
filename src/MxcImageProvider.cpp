@@ -13,6 +13,7 @@
 #include <QCache>
 #include <QDir>
 #include <QFileInfo>
+#include <QMutex>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStandardPaths>
@@ -23,7 +24,10 @@
 #include "MatrixClient.h"
 #include "Utils.h"
 
+namespace {
 QHash<QString, mtx::crypto::EncryptedFile> infos;
+QMutex infosMutex;
+}
 
 MxcImageProvider::MxcImageProvider()
   : QQuickAsyncImageProvider()
@@ -109,6 +113,7 @@ MxcImageProvider::requestImageResponse(const QString &id, const QSize &requested
 void
 MxcImageProvider::addEncryptionInfo(const mtx::crypto::EncryptedFile &info)
 {
+    QMutexLocker locker(&infosMutex);
     infos.insert(QString::fromStdString(info.url), info);
 }
 void
@@ -186,9 +191,12 @@ MxcImageProvider::download(const QString &id,
     }
 
     std::optional<mtx::crypto::EncryptedFile> encryptionInfo;
-    auto temp = infos.find("mxc://" + id);
-    if (temp != infos.end())
-        encryptionInfo = *temp;
+    {
+        QMutexLocker locker(&infosMutex);
+        auto temp = infos.find(QStringLiteral("mxc://") + id);
+        if (temp != infos.end())
+            encryptionInfo = *temp;
+    }
 
     if (requestedSize.isValid() &&
         !encryptionInfo
