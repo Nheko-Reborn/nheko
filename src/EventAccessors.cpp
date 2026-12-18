@@ -175,31 +175,16 @@ struct EventBlurhash
 struct EventFilename
 {
     template<class T>
-    std::string operator()(const mtx::events::Event<T> &)
+    std::string operator()(const mtx::events::Event<T> &e)
     {
+        if constexpr (requires { e.content.filename; }) {
+            if (!e.content.filename.empty())
+                return e.content.filename;
+
+            // body may be the original filename
+            return e.content.body;
+        }
         return "";
-    }
-    std::string operator()(const mtx::events::RoomEvent<mtx::events::msg::Audio> &e)
-    {
-        // body may be the original filename
-        return e.content.body;
-    }
-    std::string operator()(const mtx::events::RoomEvent<mtx::events::msg::Video> &e)
-    {
-        // body may be the original filename
-        return e.content.body;
-    }
-    std::string operator()(const mtx::events::RoomEvent<mtx::events::msg::Image> &e)
-    {
-        // body may be the original filename
-        return e.content.body;
-    }
-    std::string operator()(const mtx::events::RoomEvent<mtx::events::msg::File> &e)
-    {
-        // body may be the original filename
-        if (!e.content.filename.empty())
-            return e.content.filename;
-        return e.content.body;
     }
 };
 
