@@ -152,9 +152,29 @@ EventDelegateChooser {
         }
     }
     EventDelegateChoice {
-        roleValues: [MtxEvent.VideoMessage, MtxEvent.AudioMessage,]
+        roleValues: [MtxEvent.VideoMessage,]
 
         PlayableMediaMessage {
+            required property string userId
+            required property string userName
+
+            Layout.fillWidth: true
+        }
+    }
+    EventDelegateChoice {
+        roleValues: [MtxEvent.AudioMessage,]
+
+        PlayableMediaMessage {
+            required property string userId
+            required property string userName
+
+            Layout.fillWidth: true
+        }
+    }
+    EventDelegateChoice {
+        roleValues: [MtxEvent.VoiceMessage,]
+
+        VoiceMessage {
             required property string userId
             required property string userName
 

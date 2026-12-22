@@ -239,6 +239,9 @@ public slots:
                  bool rainbowify              = false);
     void reaction(const QString &reactedEvent, const QString &reactionKey);
     void sticker(QStringList descriptor);
+    Q_INVOKABLE void sendVoiceMessage(const QString &filePath,
+                                      qint64 durationMs,
+                                      const QVariantList &waveform);
 
     void acceptUploads();
     void declineUploads();
@@ -288,6 +291,13 @@ private:
                const QString &mime,
                uint64_t dsize,
                uint64_t duration);
+    void voice(const QString &filename,
+               const std::optional<mtx::crypto::EncryptedFile> &file,
+               const QString &url,
+               const QString &mime,
+               uint64_t dsize,
+               uint64_t duration,
+               const std::vector<uint64_t> &waveform);
     void video(const QString &filename,
                const std::optional<mtx::crypto::EncryptedFile> &file,
                const QString &url,
