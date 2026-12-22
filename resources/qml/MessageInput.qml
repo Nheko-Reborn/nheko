@@ -5,6 +5,7 @@
 import "./emoji"
 import "./voip"
 import "./ui"
+import QtMultimedia
 import QtQuick 2.12
 import QtQuick.Controls 2.3
 import QtQuick.Layouts 1.2
@@ -16,10 +17,19 @@ Rectangle {
 
     property bool showAllButtons: width > 450 || (messageInput.length == 0 && !messageInput.inputMethodComposing)
     readonly property string text: messageInput.text
+    readonly property bool recordingActive: VoiceRecorder.recording || VoiceRecorder.hasRecording
+    // recording errors must never block the composer: they are shown as a
+    // small banner above the text input and auto-dismiss after a few seconds
+    readonly property bool errorVisible: VoiceRecorder.error !== "" && !inputBar.recordingActive
+
+    function formatTime(ms) {
+        const total = Math.max(0, Math.floor(ms / 1000));
+        return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+    }
 
     Layout.fillWidth: true
     Layout.minimumHeight: 40
-    Layout.preferredHeight: row.implicitHeight
+    Layout.preferredHeight: (recordingActive ? Math.max(40, recordingRow.implicitHeight + 16) : row.implicitHeight) + (errorVisible ? errorRow.height + 12 : 0)
     color: palette.window
 
     Component {
@@ -37,9 +47,13 @@ Rectangle {
     RowLayout {
         id: row
 
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.top: parent.top
+        anchors.topMargin: inputBar.errorVisible ? errorRow.height + 12 : 0
         spacing: 0
-        visible: room ? room.permissions.canSend(room.isEncrypted ? MtxEvent.Encrypted :  MtxEvent.TextMessage) : false
+        visible: !inputBar.recordingActive && (room ? room.permissions.canSend(MtxEvent.TextMessage) : false)
 
         ImageButton {
             Layout.alignment: Qt.AlignBottom
@@ -170,13 +184,15 @@ Rectangle {
                     } else if (event.matches(StandardKey.SelectAll) && popup.opened) {
                         completer.completerName = "";
                         popup.close();
-                    } else if (event.key == Qt.Key_Enter || event.key == Qt.Key_Return) {
-                        // Handling popup takes priority over newline and sending message.
-                        if (popup.opened &&
-                            (event.modifiers == Qt.NoModifier
-                            || event.modifiers == Qt.ShiftModifier
-                            || event.modifiers == Qt.ControlModifier)
-                        ) {
+                    } else if (event.matches(StandardKey.InsertLineSeparator)) {
+                        if (popup.opened)
+                            popup.close();
+                        if (Settings.invertEnterKey) {
+                            room.input.send();
+                            event.accepted = true;
+                        }
+                    } else if (event.matches(StandardKey.InsertParagraphSeparator)) {
+                        if (popup.opened) {
                             var currentCompletion = completer.currentCompletion();
                             let userid = completer.currentUserid();
 
@@ -189,26 +205,14 @@ Rectangle {
                                     console.log(userid);
                                     room.input.addMention(userid, currentCompletion);
                                 }
+                                event.accepted = true;
+                                return;
                             }
-                            event.accepted = true;
                         }
-                        // Send message Enter key combination event.
-                        else if (Settings.sendMessageKey == 0 && event.modifiers == Qt.NoModifier
-                              || Settings.sendMessageKey == 1 && event.modifiers == Qt.ShiftModifier
-                              || Settings.sendMessageKey == 2 && event.modifiers == Qt.ControlModifier
-                        ) {
+                        if (!Settings.invertEnterKey) {
                             room.input.send();
                             event.accepted = true;
                         }
-                        // Add newline Enter key combination event.
-                        else if (Settings.sendMessageKey == 0 && event.modifiers == Qt.ShiftModifier
-                              || Settings.sendMessageKey == 1 && event.modifiers == Qt.NoModifier
-                              || Settings.sendMessageKey == 2 && event.modifiers == Qt.ShiftModifier
-                        ) {
-                            messageInput.insert(messageInput.cursorPosition, "\n");
-                            event.accepted = true;
-                        }
-                        // Any other Enter key combo is ignored here.
                     } else if (event.key == Qt.Key_Tab && (event.modifiers == Qt.NoModifier || event.modifiers == Qt.ShiftModifier)) {
                         event.accepted = true;
                         if (popup.opened) {
@@ -325,6 +329,12 @@ Rectangle {
                             messageInput.append(room.input.text);
                         completer.completerName = "";
                         messageInput.forceActiveFocus();
+                        // don't carry recordings across rooms
+                        previewPlayer.stop();
+                        if (VoiceRecorder.recording)
+                            VoiceRecorder.cancelRecording();
+                        else if (VoiceRecorder.hasRecording)
+                            VoiceRecorder.discardPreview();
                     }
 
                     target: timelineView
@@ -455,6 +465,26 @@ Rectangle {
                 emoji: true
             }
         }
+        // One click starts a hands-free recording session,
+        // stop/cancel/send live in the recording bar that replaces the
+        // composer while the recording is active
+        ImageButton {
+            id: micButton
+
+            Layout.alignment: Qt.AlignRight | Qt.AlignBottom
+            Layout.margins: 8
+            ToolTip.text: qsTr("Record a voice message")
+            ToolTip.visible: hovered
+            Layout.preferredHeight: 22
+            hoverEnabled: true
+            image: ":/icons/icons/ui/microphone-unmute.svg"
+            Layout.preferredWidth: 22
+
+            onClicked: {
+                if (!VoiceRecorder.recording && !VoiceRecorder.hasRecording)
+                    VoiceRecorder.startRecording();
+            }
+        }
         ImageButton {
             Layout.alignment: Qt.AlignRight | Qt.AlignBottom
             Layout.margins: 8
@@ -470,6 +500,299 @@ Rectangle {
                 room.input.send();
             }
         }
+    }
+    RowLayout {
+        id: recordingRow
+
+        anchors.fill: parent
+        anchors.margins: 8
+        spacing: 8
+        focus: inputBar.recordingActive === true
+        // the === true guards make sure this bar can never show up because of
+        // a broken binding: QML resets a property to its default (true for
+        // visible) when its binding evaluates to undefined
+        visible: inputBar.recordingActive === true
+
+        Keys.onEscapePressed: {
+            if (VoiceRecorder.recording)
+                VoiceRecorder.cancelRecording();
+            else if (VoiceRecorder.hasRecording)
+                VoiceRecorder.discardPreview();
+            previewPlayer.stop();
+        }
+
+        // live recording display
+        RowLayout {
+            spacing: 8
+            Layout.fillWidth: true
+            visible: VoiceRecorder.recording === true
+
+            Rectangle {
+                Layout.preferredWidth: 10
+                Layout.preferredHeight: 10
+                color: "#e53935"
+                radius: 5
+
+                SequentialAnimation on opacity {
+                    running: VoiceRecorder.recording
+                    loops: Animation.Infinite
+
+                    NumberAnimation {
+                        duration: 700
+                        from: 1
+                        to: 0.2
+                    }
+                    NumberAnimation {
+                        duration: 700
+                        from: 0.2
+                        to: 1
+                    }
+                }
+            }
+            Label {
+                color: palette.text
+                text: inputBar.formatTime(VoiceRecorder.elapsedMs)
+            }
+            // the live waveform absorbs the remaining width, so the buttons
+            // to the right always stay on screen, even on narrow phones
+            Item {
+                id: liveWaveSlot
+
+                Layout.fillWidth: true
+                Layout.minimumWidth: 24
+                Layout.rightMargin: 8
+                Layout.preferredHeight: 24
+
+                Row {
+                    id: liveWave
+
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+
+                    // 3px bar + 2px gap
+                    readonly property int maxBars: Math.max(4, Math.floor((liveWaveSlot.width + spacing) / 5))
+
+                    Repeater {
+                        model: Math.min(inputBar.width > 350 ? 40 : 20, liveWave.maxBars)
+
+                        Rectangle {
+                            required property int index
+
+                            color: palette.highlight
+                            radius: 1.5
+                            width: 3
+                            height: 2 + Math.round((index < VoiceRecorder.liveLevels.length ? VoiceRecorder.liveLevels[index] : 0) * 22)
+                            y: (liveWave.height - height) / 2
+                        }
+                    }
+                }
+            }
+        }
+
+        // preview before sending
+        RowLayout {
+            spacing: 8
+            Layout.fillWidth: true
+            visible: VoiceRecorder.hasRecording === true
+
+            ImageButton {
+                ToolTip.text: previewPlayer.playbackState === MediaPlayer.PlayingState ? qsTr("Stop playback") : qsTr("Play recording")
+                ToolTip.visible: hovered
+                Layout.preferredHeight: 22
+                Layout.preferredWidth: 22
+                hoverEnabled: true
+                image: previewPlayer.playbackState === MediaPlayer.PlayingState ? ":/icons/icons/ui/pause-symbol.svg" : ":/icons/icons/ui/play-sign.svg"
+
+                onClicked: {
+                    if (previewPlayer.playbackState === MediaPlayer.PlayingState)
+                        previewPlayer.stop();
+                    else
+                        previewPlayer.play();
+                }
+            }
+            // the preview waveform absorbs the remaining width and shows a
+            // downsampled selection of the recorded points, so even long
+            // recordings never push the discard/send buttons off screen
+            Item {
+                id: previewWaveSlot
+
+                Layout.fillWidth: true
+                Layout.minimumWidth: 24
+                Layout.rightMargin: 8
+                Layout.preferredHeight: 24
+
+                Row {
+                    id: previewWave
+
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+
+                    readonly property int maxBars: Math.max(4, Math.floor((previewWaveSlot.width + spacing) / 6))
+                    readonly property int total: VoiceRecorder.recordedWaveform.length
+                    readonly property int shown: Math.min(total, maxBars)
+
+                    Repeater {
+                        model: previewWave.shown
+
+                        Rectangle {
+                            required property int index
+
+                            // map the displayed bar to a source point, evenly
+                            // spread over the whole recording
+                            readonly property int srcIndex: previewWave.total > 0 ? Math.min(previewWave.total - 1, Math.floor(index * previewWave.total / previewWave.shown)) : 0
+                            readonly property real playedRatio: previewPlayer.duration > 0 ? previewPlayer.position / previewPlayer.duration : 0
+                            readonly property bool played: (index + 1) / previewWave.shown <= playedRatio
+
+                            width: 4
+                            radius: 2
+                            height: 2 + Math.round((VoiceRecorder.recordedWaveform[srcIndex] / 1024.0) * 22)
+                            y: (previewWave.height - height) / 2
+                            color: played ? palette.highlight : palette.buttonText
+                        }
+                    }
+                }
+            }
+            Label {
+                color: palette.text
+                text: inputBar.formatTime(VoiceRecorder.recordedDurationMs)
+            }
+        }
+        // a silent recording looks exactly like a broken recorder on the
+        // phone, so say what actually happened: the microphone delivered
+        // no audible audio at all (muted mic, wrong system sound routing)
+        Label {
+            Layout.fillWidth: true
+            visible: VoiceRecorder.recordingSilent === true
+            color: "#e53935"
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+            text: qsTr("The recording is silent: the system delivered no audible audio from the microphone. Check that it is not muted or turned all the way down, and that the sound settings route it to this app.")
+        }
+        // technical details behind the silence verdict (engine, input
+        // device, measured levels), so a broken sound setup can be
+        // diagnosed from a single screenshot
+        Label {
+            Layout.fillWidth: true
+            visible: VoiceRecorder.recordingSilent === true && VoiceRecorder.recordingDiagnostics !== ""
+            color: palette.placeholderText
+            font.pixelSize: 11
+            wrapMode: Text.Wrap
+            text: VoiceRecorder.recordingDiagnostics
+        }
+
+        ImageButton {
+            ToolTip.text: VoiceRecorder.recording ? qsTr("Cancel recording") : qsTr("Discard recording")
+            ToolTip.visible: hovered
+            Layout.preferredHeight: 22
+            hoverEnabled: true
+            image: ":/icons/icons/ui/delete.svg"
+            Layout.preferredWidth: 22
+
+            onClicked: {
+                previewPlayer.stop();
+                if (VoiceRecorder.recording)
+                    VoiceRecorder.cancelRecording();
+                else if (VoiceRecorder.hasRecording)
+                    VoiceRecorder.discardPreview();
+            }
+        }
+
+        // stop button while recording
+        AbstractButton {
+            id: stopButton
+
+            Layout.preferredHeight: 22
+            Layout.preferredWidth: 22
+            hoverEnabled: true
+            visible: VoiceRecorder.recording === true
+
+            background: Rectangle {
+                anchors.fill: parent
+                color: "transparent"
+            }
+            contentItem: Item {
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 12
+                    height: 12
+                    radius: 2
+                    color: "#e53935"
+                }
+            }
+
+            onClicked: {
+                VoiceRecorder.stopRecording();
+            }
+        }
+
+        // send button in preview state
+        ImageButton {
+            Layout.alignment: Qt.AlignRight
+            ToolTip.text: qsTr("Send voice message")
+            ToolTip.visible: hovered
+            Layout.preferredHeight: 22
+            hoverEnabled: true
+            image: ":/icons/icons/ui/send.svg"
+            Layout.preferredWidth: 22
+            visible: VoiceRecorder.hasRecording === true
+
+            onClicked: {
+                previewPlayer.stop();
+                room.input.sendVoiceMessage(VoiceRecorder.recordedFile,
+                                            VoiceRecorder.recordedDurationMs,
+                                            VoiceRecorder.recordedWaveform);
+                VoiceRecorder.discardPreview();
+            }
+        }
+    }
+
+    // recording failures are surfaced here instead of being swallowed,
+    // otherwise the mic button would simply appear to do nothing.
+    // This sits above the composer and never replaces it.
+    RowLayout {
+        id: errorRow
+
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.topMargin: 4
+        anchors.leftMargin: 8
+        anchors.rightMargin: 8
+        spacing: 8
+        height: implicitHeight
+        visible: inputBar.errorVisible === true
+
+        Label {
+            Layout.fillWidth: true
+            color: "#e53935"
+            elide: Text.ElideRight
+            maximumLineCount: 2
+            wrapMode: Text.Wrap
+            text: VoiceRecorder.error
+        }
+        ImageButton {
+            ToolTip.text: qsTr("Dismiss")
+            ToolTip.visible: hovered
+            Layout.preferredHeight: 22
+            Layout.preferredWidth: 22
+            hoverEnabled: true
+            image: ":/icons/icons/ui/dismiss.svg"
+
+            onClicked: VoiceRecorder.clearError()
+        }
+    }
+    Timer {
+        interval: 8000
+        running: VoiceRecorder.error !== "" && !inputBar.recordingActive
+        onTriggered: VoiceRecorder.clearError()
+    }
+    MediaPlayer {
+        id: previewPlayer
+
+        audioOutput: AudioOutput {
+            volume: 0.9
+        }
+        source: VoiceRecorder.recordedFile
     }
     Label {
         anchors.centerIn: parent

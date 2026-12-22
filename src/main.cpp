@@ -34,6 +34,7 @@
 #include "MatrixClient.h"
 #include "Utils.h"
 #include "config/nheko.h"
+#include "voice/VoiceRecorder.h"
 
 #if defined(Q_OS_MACOS)
 #include "notifications/Manager.h"
@@ -410,6 +411,11 @@ main(int argc, char *argv[])
         app.installTranslator(&appTranslator);
     else
         qDebug() << "Failed to load nheko translations";
+
+    // The voice recorder singleton has to exist before the QML engine
+    // resolves it, otherwise the composer cannot access it (same pattern
+    // as the other nheko singletons).
+    VoiceRecorder::instance();
 
     MainWindow w(nullptr);
     // QQuickView w;

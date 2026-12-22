@@ -403,6 +403,10 @@ set(SRC_FILES
     src/timeline/TimelineViewManager.cpp
     src/timeline/TimelineViewManager.h
 
+    # Voice messages
+    src/voice/VoiceRecorder.cpp
+    src/voice/VoiceRecorder.h
+
     # UI components
     src/ui/HiddenEvents.cpp
     src/ui/HiddenEvents.h
@@ -776,6 +780,7 @@ set(QML_SOURCES
     resources/qml/delegates/Pill.qml
     resources/qml/delegates/Placeholder.qml
     resources/qml/delegates/PlayableMediaMessage.qml
+    resources/qml/delegates/VoiceMessage.qml
     resources/qml/delegates/Redacted.qml
     resources/qml/delegates/Reply.qml
     resources/qml/delegates/TextMessage.qml
@@ -834,7 +839,7 @@ set(QML_SOURCES
     resources/qml/voip/PlaceCall.qml
     resources/qml/voip/ScreenShare.qml
     resources/qml/voip/VideoCall.qml
-	resources/qml/voip/VideoCallD3D11.qml
+    resources/qml/voip/VideoCallD3D11.qml
     resources/qml/delegates/EncryptionEnabled.qml
     resources/qml/ui/TimelineEffects.qml
 )
@@ -878,7 +883,7 @@ else()
     endif()
 endif()
 
-target_include_directories(nheko PRIVATE src includes src/timeline/ src/ui/ src/encryption/ src/voip/)
+target_include_directories(nheko PRIVATE src includes src/timeline/ src/ui/ src/voice/ src/encryption/ src/voip/)
 
 if(USE_BUNDLED_CPPHTTPLIB)
     target_include_directories(nheko PRIVATE third_party/cpp-httplib-0.5.12)
@@ -899,6 +904,20 @@ else()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(blurhash REQUIRED IMPORTED_TARGET blurhash)
     target_link_libraries(nheko PRIVATE PkgConfig::blurhash)
+endif()
+
+# optional GStreamer based voice recording fallback, used when the
+# Qt Multimedia backend cannot capture (e.g. some Linux/PipeWire setups)
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(GSTREAMER_VOICE QUIET IMPORTED_TARGET gstreamer-1.0>=1.18)
+    if(GSTREAMER_VOICE_FOUND)
+        target_compile_definitions(nheko PRIVATE VOICE_GSTREAMER)
+        target_link_libraries(nheko PRIVATE PkgConfig::GSTREAMER_VOICE)
+        message(STATUS "Voice recording: GStreamer fallback enabled")
+    else()
+        message(STATUS "Voice recording: GStreamer fallback disabled")
+    endif()
 endif()
 
 # Fixup bundled keychain include dirs

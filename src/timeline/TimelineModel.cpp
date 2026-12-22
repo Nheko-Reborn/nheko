@@ -52,10 +52,11 @@ struct RoomEventType
     {
         return qml_mtx_events::toRoomEventType(e.type);
     }
-    constexpr qml_mtx_events::EventType
-    operator()(const mtx::events::Event<mtx::events::msg::Audio> &)
+    qml_mtx_events::EventType
+    operator()(const mtx::events::RoomEvent<mtx::events::msg::Audio> &e)
     {
-        return qml_mtx_events::EventType::AudioMessage;
+        return e.content.voice ? qml_mtx_events::EventType::VoiceMessage
+                               : qml_mtx_events::EventType::AudioMessage;
     }
     constexpr qml_mtx_events::EventType
     operator()(const mtx::events::Event<mtx::events::msg::ElementEffect> &)
@@ -375,6 +376,7 @@ qml_mtx_events::fromRoomEventType(qml_mtx_events::EventType t)
         return mtx::events::EventType::SpaceChild;
     /// m.room.message
     case qml_mtx_events::AudioMessage:
+    case qml_mtx_events::VoiceMessage:
     case qml_mtx_events::ElementEffectMessage:
     case qml_mtx_events::EmoteMessage:
     case qml_mtx_events::FileMessage:
@@ -546,6 +548,7 @@ TimelineModel::roleNames() const
       {Url, "url"},
       {ThumbnailUrl, "thumbnailUrl"},
       {Duration, "duration"},
+      {Waveform, "waveform"},
       {Blurhash, "blurhash"},
       {Filename, "filename"},
       {Filesize, "filesize"},
@@ -794,6 +797,18 @@ TimelineModel::data(const mtx::events::collections::TimelineEvents &event, int r
         return QVariant(QString::fromStdString(thumbnail_url(event)));
     case Duration:
         return QVariant(static_cast<qulonglong>(duration(event)));
+    case Waveform: {
+        QVariantList waveform;
+        if (auto audioEvent =
+              std::get_if<mtx::events::RoomEvent<mtx::events::msg::Audio>>(&event)) {
+            if (audioEvent->content.info.waveform) {
+                waveform.reserve(static_cast<int>(audioEvent->content.info.waveform->size()));
+                for (const auto &v : audioEvent->content.info.waveform.value())
+                    waveform.push_back(QVariant(static_cast<uint>(v)));
+            }
+        }
+        return QVariant(waveform);
+    }
     case Blurhash:
         return QVariant(QString::fromStdString(blurhash(event)));
     case Filename:
@@ -952,6 +967,7 @@ TimelineModel::data(const mtx::events::collections::TimelineEvents &event, int r
         m.insert(names[Url], data(event, static_cast<int>(Url)));
         m.insert(names[ThumbnailUrl], data(event, static_cast<int>(ThumbnailUrl)));
         m.insert(names[Duration], data(event, static_cast<int>(Duration)));
+        m.insert(names[Waveform], data(event, static_cast<int>(Waveform)));
         m.insert(names[Blurhash], data(event, static_cast<int>(Blurhash)));
         m.insert(names[Filename], data(event, static_cast<int>(Filename)));
         m.insert(names[Filesize], data(event, static_cast<int>(Filesize)));
@@ -1950,7 +1966,8 @@ TimelineModel::saveMedia(const QString &eventId) const
         dialogTitle = tr("Save image");
     } else if (eventType == qml_mtx_events::EventType::VideoMessage) {
         dialogTitle = tr("Save video");
-    } else if (eventType == qml_mtx_events::EventType::AudioMessage) {
+    } else if (eventType == qml_mtx_events::EventType::AudioMessage ||
+               eventType == qml_mtx_events::EventType::VoiceMessage) {
         dialogTitle = tr("Save audio");
     } else {
         dialogTitle = tr("Save file");

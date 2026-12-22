@@ -777,6 +777,38 @@ InputBar::audio(const QString &filename,
 }
 
 void
+InputBar::voice(const QString &filename,
+                const std::optional<mtx::crypto::EncryptedFile> &file,
+                const QString &url,
+                const QString &mime,
+                uint64_t dsize,
+                uint64_t duration,
+                const std::vector<uint64_t> &waveform)
+{
+    mtx::events::msg::Audio audio;
+    audio.info.mimetype = mime.toStdString();
+    audio.info.size     = dsize;
+    audio.body          = filename.toStdString();
+    audio.voice         = true;
+
+    if (duration > 0)
+        audio.info.duration = duration;
+
+    if (!waveform.empty())
+        audio.info.waveform = waveform;
+
+    if (file)
+        audio.file = file;
+    else
+        audio.url = url.toStdString();
+
+    audio.mentions  = generateMentions();
+    audio.relations = generateRelations();
+
+    room->sendMessageEvent(audio, mtx::events::EventType::RoomMessage);
+}
+
+void
 InputBar::video(const QString &filename,
                 const std::optional<mtx::crypto::EncryptedFile> &file,
                 const QString &url,
@@ -1507,6 +1539,63 @@ InputBar::uploads() const
     for (auto &e : unconfirmedUploads)
         l.push_back(QVariant::fromValue(e.get()));
     return l;
+}
+
+void
+InputBar::sendVoiceMessage(const QString &filePath,
+                           qint64 durationMs,
+                           const QVariantList &waveform)
+{
+    // QML passes the recorded file as a QUrl, accept plain paths too
+    const QUrl url(filePath);
+    const QString path = url.isLocalFile() ? url.toLocalFile() : filePath;
+
+    auto file = std::make_unique<QFile>(path);
+    if (!file->open(QIODevice::ReadOnly)) {
+        nhlog::ui()->warn("Failed to open recorded voice message ({}): {}",
+                          path.toStdString(),
+                          file->errorString().toStdString());
+        return;
+    }
+
+    std::vector<uint64_t> wf;
+    wf.reserve(waveform.size());
+    for (const auto &v : waveform)
+        wf.push_back(v.toULongLong());
+
+    // The recording is usually Ogg/Opus, but systems without a GStreamer
+    // encoder keep the raw WAV capture; derive mimetype and name from the
+    // actual file instead of assuming Ogg.
+    const bool isWav = path.endsWith(QStringLiteral(".wav"), Qt::CaseInsensitive);
+    auto upload      = UploadHandle(new MediaUpload(std::move(file),
+                                                    isWav ? QStringLiteral("audio/wav")
+                                                          : QStringLiteral("audio/ogg"),
+                                                    isWav ? QStringLiteral("Voice message.wav")
+                                                          : QStringLiteral("Voice message.ogg"),
+                                                    room->isEncrypted(),
+                                                    this));
+
+    connect(upload.get(), &MediaUpload::uploadComplete, this, [this, durationMs, wf](MediaUpload *up, const QString &url) {
+        voice(up->filename(),
+              up->encryptedFile_(),
+              url,
+              up->mimetype(),
+              up->size(),
+              static_cast<uint64_t>(durationMs),
+              wf);
+        removeRunUpload(up);
+    });
+    connect(upload.get(), &MediaUpload::uploadFailed, this, [this](MediaUpload *up) {
+        ChatPage::instance()->showNotification(tr("Upload of the voice message failed"));
+        removeRunUpload(up);
+    });
+
+    bool wasntRunning = runningUploads.empty();
+    runningUploads.push_back(std::move(upload));
+    if (wasntRunning) {
+        setUploading(true);
+        runningUploads.front()->startUpload();
+    }
 }
 
 void

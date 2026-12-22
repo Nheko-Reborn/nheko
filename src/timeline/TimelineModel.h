@@ -102,6 +102,7 @@ enum EventType
     Widget,
     /// m.room.message
     AudioMessage,
+    VoiceMessage,
     ElementEffectMessage,
     EmoteMessage,
     FileMessage,
@@ -247,6 +248,7 @@ public:
         Url,
         ThumbnailUrl,
         Duration,
+        Waveform,
         Blurhash,
         Filename,
         Filesize,
