@@ -10,6 +10,7 @@
 #include <QSortFilterProxyModel>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 #include <unordered_map>
 
@@ -83,6 +84,7 @@ class CommunitiesModel final : public QAbstractListModel
                  currentTagIdChanged RESET resetCurrentTagId)
     Q_PROPERTY(QStringList tags READ tags NOTIFY tagsChanged)
     Q_PROPERTY(QStringList tagsWithDefault READ tagsWithDefault NOTIFY tagsChanged)
+    Q_PROPERTY(QVariantMap tagIcons READ tagIcons NOTIFY tagIconsChanged)
     Q_PROPERTY(bool containsSubspaces READ containsSubspaces NOTIFY containsSubspacesChanged)
 
 public:
@@ -101,6 +103,7 @@ public:
         HasLoudNotification,
         Muted,
         IsDirect,
+        Emoji,
     };
 
     struct FlatTree
@@ -223,6 +226,8 @@ public slots:
     }
     void toggleTagId(QString tagId);
     void toggleTagMute(QString tagId);
+    QVariantMap tagIcons() const;
+    Q_INVOKABLE void setTagEmoji(const QString &tagId, const QString &emoji);
 
     FilteredCommunitiesModel *filtered() { return new FilteredCommunitiesModel(this, this); }
 
@@ -230,6 +235,7 @@ signals:
     void currentTagIdChanged(QString tagId);
     void hiddenTagsChanged();
     void tagsChanged();
+    void tagIconsChanged();
     void containsSubspacesChanged();
 
 private:

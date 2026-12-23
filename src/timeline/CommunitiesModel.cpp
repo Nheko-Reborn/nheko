@@ -40,6 +40,7 @@ CommunitiesModel::roleNames() const
       {UnreadMessages, "unreadMessages"},
       {HasLoudNotification, "hasLoudNotification"},
       {Muted, "muted"},
+      {Emoji, "emoji"},
     };
 }
 
@@ -201,6 +202,8 @@ CommunitiesModel::data(const QModelIndex &index, int role) const
         }
 
         switch (role) {
+        case CommunitiesModel::Roles::Emoji:
+            return UserSettings::instance()->tagIcons().value(tag).toString();
         case CommunitiesModel::Roles::Hidden:
             return hiddenTagIds_.contains("tag:" + tag);
         case CommunitiesModel::Roles::Collapsed:
@@ -660,6 +663,36 @@ CommunitiesModel::toggleTagId(QString tagId)
     }
 
     emit hiddenTagsChanged();
+}
+
+QVariantMap
+CommunitiesModel::tagIcons() const
+{
+    return UserSettings::instance()->tagIcons();
+}
+
+void
+CommunitiesModel::setTagEmoji(const QString &tagId, const QString &emoji)
+{
+    if (!tagId.startsWith(QLatin1String("tag:")))
+        return;
+
+    const auto tag = tagId.mid(4);
+
+    auto icons = UserSettings::instance()->tagIcons();
+    if (emoji.isEmpty())
+        icons.remove(tag);
+    else
+        icons.insert(tag, emoji);
+    UserSettings::instance()->setTagIcons(icons);
+
+    const auto idx = tags_.indexOf(tag);
+    if (idx != -1)
+        emit dataChanged(index(idx + 2 + spaceOrder_.size()),
+                         index(idx + 2 + spaceOrder_.size()),
+                         {Emoji});
+
+    emit tagIconsChanged();
 }
 
 void
