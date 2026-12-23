@@ -14,6 +14,7 @@ AbstractButton {
     property alias color: bg.color
     property bool crop: true
     property string displayName
+    property string emoji: ""
     property string roomid
     property alias textColor: label.color
     property string url
@@ -40,20 +41,33 @@ AbstractButton {
         text: TimelineManager.escapeEmoji(avatar.displayName ? String.fromCodePoint(avatar.displayName.codePointAt(0)) : "")
         textFormat: Text.RichText
         verticalAlignment: Text.AlignVCenter
-        visible: img.status != Image.Ready && !Settings.useIdenticon
+        visible: img.status != Image.Ready && !Settings.useIdenticon && avatar.emoji === ""
+    }
+    Text {
+        id: emojiLabel
+
+        anchors.fill: parent
+        color: label.color
+        font.family: Settings.emojiFont != "" ? Settings.emojiFont : ""
+        font.pixelSize: avatar.height * 0.85
+        horizontalAlignment: Text.AlignHCenter
+        text: avatar.emoji
+        verticalAlignment: Text.AlignVCenter
+        visible: avatar.emoji !== ""
     }
     Image {
         id: identicon
 
         anchors.fill: parent
         source: Settings.useIdenticon ? ("image://jdenticon/" + (avatar.userid !== "" ? avatar.userid : avatar.roomid) + "?radius=" + (Settings.avatarCircles ? 100 : 25)) : ""
-        visible: Settings.useIdenticon && img.status != Image.Ready
+        visible: Settings.useIdenticon && img.status != Image.Ready && avatar.emoji === ""
     }
     Image {
         id: img
 
         anchors.fill: parent
         asynchronous: true
+        visible: avatar.emoji === ""
         fillMode: avatar.crop ? Image.PreserveAspectCrop : Image.PreserveAspectFit
         source: if (avatar.url.startsWith('image://colorimage')) {
             return avatar.url + "&radius=" + (Settings.avatarCircles ? 100 : 25) + ((avatar.crop) ? "" : "&scale");

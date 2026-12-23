@@ -144,6 +144,7 @@ UserSettings::load(std::optional<QString> profile)
     mutedTags_  = settings.value(prefix + "user/muted_tags", QStringList{"global"}).toStringList();
     hiddenPins_ = settings.value(prefix + "user/hidden_pins", QStringList{}).toStringList();
     hiddenWidgets_ = settings.value(prefix + "user/hidden_widgets", QStringList{}).toStringList();
+    tagIcons_ = settings.value(prefix + "user/tag_icons", QVariantMap{}).toMap();
     recentReactions_ =
       settings.value(prefix + "user/recent_reactions", QStringList{}).toStringList();
     auto tempPresence  = settings.value(prefix + "user/presence", "").toString().toStdString();
@@ -292,6 +293,14 @@ UserSettings::setHiddenWidgets(const QStringList &hiddenTags)
     hiddenWidgets_ = hiddenTags;
     save();
     emit hiddenWidgetsChanged();
+}
+
+void
+UserSettings::setTagIcons(const QVariantMap &tagIcons)
+{
+    tagIcons_ = tagIcons;
+    save();
+    emit tagIconsChanged();
 }
 
 void
@@ -994,6 +1003,7 @@ UserSettings::save()
     settings.setValue(prefix + "user/muted_tags", mutedTags_);
     settings.setValue(prefix + "user/hidden_pins", hiddenPins_);
     settings.setValue(prefix + "user/hidden_widgets", hiddenWidgets_);
+    settings.setValue(prefix + "user/tag_icons", tagIcons_);
     settings.setValue(prefix + "user/recent_reactions", recentReactions_);
     settings.setValue(
       prefix + "user/presence",

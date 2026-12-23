@@ -9,6 +9,7 @@
 #include <QQmlEngine>
 #include <QSettings>
 #include <QSharedPointer>
+#include <QVariantMap>
 
 #include <optional>
 
@@ -238,6 +239,7 @@ public:
     void setMutedTags(const QStringList &mutedTags);
     void setHiddenPins(const QStringList &hiddenTags);
     void setHiddenWidgets(const QStringList &hiddenTags);
+    void setTagIcons(const QVariantMap &tagIcons);
     void setRecentReactions(QStringList recent);
     void setUseIdenticon(bool state);
     void setOpenImageExternal(bool state);
@@ -316,6 +318,7 @@ public:
     QStringList mutedTags() const { return mutedTags_; }
     QStringList hiddenPins() const { return hiddenPins_; }
     QStringList hiddenWidgets() const { return hiddenWidgets_; }
+    QVariantMap tagIcons() const { return tagIcons_; }
     QStringList recentReactions() const { return recentReactions_; }
     bool useIdenticon() const;
     bool openImageExternal() const { return openImageExternal_; }
@@ -387,6 +390,7 @@ signals:
     void openVideoExternalChanged(bool state);
     void hiddenPinsChanged();
     void hiddenWidgetsChanged();
+    void tagIconsChanged();
     void recentReactionsChanged();
     void exposeDBusApiChanged(bool state);
     void updateSpaceViasChanged(bool state);
@@ -460,6 +464,7 @@ private:
     QStringList mutedTags_;
     QStringList hiddenPins_;
     QStringList hiddenWidgets_;
+    QVariantMap tagIcons_;
     QStringList recentReactions_;
     QList<QStringList> collapsedSpaces_;
     bool useIdenticon_;

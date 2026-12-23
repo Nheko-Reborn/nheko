@@ -16,6 +16,7 @@ Menu {
     property alias model: gridView.model
     required property bool emoji
     property var textArea
+    property bool showPackSettings: true
     property real highlightHue: palette.highlight.hslHue
     property real highlightSat: palette.highlight.hslSaturation
     property real highlightLight: palette.highlight.hslLightness
@@ -106,7 +107,7 @@ Menu {
             ListView {
                 id: gridView
 
-                model: roomid ? TimelineManager.completerFor(stickerPopup.emoji ? "emojigrid" : "stickergrid", roomid) : null
+                model: TimelineManager.completerFor(stickerPopup.emoji ? "emojigrid" : "stickergrid", roomid)
                 Layout.row: 1
                 Layout.column: 1
                 Layout.preferredHeight: cellHeight * (stickersPerRow + 0.5)
@@ -251,6 +252,7 @@ Menu {
                 Layout.rightMargin: Nheko.paddingSmall
 
                 image: ":/icons/icons/ui/settings.svg"
+                visible: stickerPopup.showPackSettings
 
                 hoverEnabled: true
                 ToolTip.visible: hovered

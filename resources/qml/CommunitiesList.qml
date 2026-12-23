@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import "./components"
+import "./emoji"
 import QtQml
 import QtQuick
 import QtQuick.Controls
@@ -100,7 +101,7 @@ Page {
             ]
 
             onClicked: Communities.setCurrentTagId(model.id)
-            onPressAndHold: communityContextMenu.show(communityItem, model.id, model.hidden, model.muted)
+            onPressAndHold: communityContextMenu.show(communityItem, model.id, model.hidden, model.muted, model.emoji)
 
             Item {
                 anchors.fill: parent
@@ -111,7 +112,7 @@ Page {
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.Stylus | PointerDevice.TouchPad
                     gesturePolicy: TapHandler.ReleaseWithinBounds
 
-                    onSingleTapped: communityContextMenu.show(rth, model.id, model.hidden, model.muted)
+                    onSingleTapped: communityContextMenu.show(rth.parent, model.id, model.hidden, model.muted, model.emoji)
                 }
             }
             RowLayout {
@@ -145,6 +146,7 @@ Page {
                     Layout.alignment: Qt.AlignVCenter
                     color: communityItem.backgroundColor
                     displayName: model.displayName
+                    emoji: model.emoji || ""
                     enabled: false
                     Layout.preferredHeight: avatarSize
                     roomid: model.id
@@ -181,7 +183,22 @@ Page {
                     visible: !communitySidebar.collapsed
                 }
                 Item {
-                    Layout.fillWidth: true
+                }
+                Image {
+                    id: tagBadge
+
+                    Layout.alignment: Qt.AlignBottom
+                    Layout.preferredHeight: fontMetrics.lineSpacing
+                    Layout.preferredWidth: Layout.preferredHeight
+                    fillMode: Image.PreserveAspectFit
+                    source: {
+                        if ((model.emoji || "") !== "" && model.avatarUrl?.startsWith(":/") == true)
+                            return "image://colorimage/" + model.avatarUrl + "?" + communityItem.unimportantText;
+                        return "";
+                    }
+                    sourceSize.height: height * 2
+                    sourceSize.width: width * 2
+                    visible: source !== "" && !communitySidebar.collapsed
                 }
                 NotificationBubble {
                     Layout.alignment: Qt.AlignRight
@@ -200,12 +217,16 @@ Page {
 
             property bool hidden
             property bool muted
+            property string emoji
+            property var popupParent
             property string tagId
 
-            function show(parent, id_, hidden_, muted_) {
+            function show(parent, id_, hidden_, muted_, emoji_) {
                 tagId = id_;
                 hidden = hidden_;
                 muted = muted_;
+                emoji = emoji_ || "";
+                popupParent = parent;
                 popup(parent);
             }
 
@@ -230,6 +251,30 @@ Page {
 
                 onTriggered: Communities.toggleTagId(communityContextMenu.tagId)
             }
+            MenuItem {
+                text: qsTr("Set tag icon…")
+                visible: communityContextMenu.tagId.startsWith("tag:")
+
+                onTriggered: tagEmojiPicker.show(communityContextMenu.popupParent,
+                                                "",
+                                                function (plaintext, markdown) {
+                                                    if (markdown === plaintext)
+                                                        Communities.setTagEmoji(communityContextMenu.tagId, plaintext);
+                                                })
+            }
+            MenuItem {
+                text: qsTr("Remove tag icon")
+                visible: communityContextMenu.tagId.startsWith("tag:") && communityContextMenu.emoji !== ""
+
+                onTriggered: Communities.setTagEmoji(communityContextMenu.tagId, "")
+            }
+        }
+
+        StickerPicker {
+            id: tagEmojiPicker
+
+            emoji: true
+            showPackSettings: false
         }
     }
 }
